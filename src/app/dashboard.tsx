@@ -5,6 +5,7 @@ import { Image, Pressable, StyleSheet, Text, TextInput, View, useWindowDimension
 import { usePlaidLink } from 'react-plaid-link';
 
 import { AppShell } from '@/components/AppShell';
+import { RelinkPrompt } from '@/components/RelinkPrompt';
 import { BrandColors } from '@/constants/theme';
 import { useActivities } from '@/data/activityStore';
 import { useSession } from '@/data/authStore';
@@ -44,6 +45,7 @@ export default function DashboardScreen() {
   const [dashboardQuery, setDashboardQuery] = useState('');
   const session = useSession();
   const [disconnectingItemId, setDisconnectingItemId] = useState<string | null>(null);
+  const [confirmingItemId, setConfirmingItemId] = useState<string | null>(null);
   const [isRefreshingBalances, setIsRefreshingBalances] = useState(false);
   const [bankActionError, setBankActionError] = useState('');
   const profile = useBusinessProfile();
@@ -204,9 +206,14 @@ export default function DashboardScreen() {
   async function handleDisconnectBank(plaidItemId: string, accountName: string) {
     const accessToken = session?.access_token;
     if (!accessToken) return;
-    if (typeof window !== 'undefined' && !window.confirm(`Disconnect ${accountName}? You can reconnect it any time.`)) {
+    // In-page two-tap confirm (browser popups can be blocked or auto-dismissed, which made this button look dead).
+    if (confirmingItemId !== plaidItemId) {
+      setConfirmingItemId(plaidItemId);
+      setBankActionError('');
+      setTimeout(() => setConfirmingItemId((current) => (current === plaidItemId ? null : current)), 6000);
       return;
     }
+    setConfirmingItemId(null);
 
     setBankActionError('');
     setDisconnectingItemId(plaidItemId);
@@ -398,6 +405,8 @@ export default function DashboardScreen() {
             </View>
           )}
 
+          <RelinkPrompt key={bankAccounts.map((a) => a.id).join('|')} />
+
           <View style={styles.detailList}>
             {bankAccounts.map((account) => (
               <View key={account.id} style={styles.detailRow}>
@@ -414,9 +423,14 @@ export default function DashboardScreen() {
                     <Pressable
                       onPress={() => handleDisconnectBank(account.plaidItemId!, account.name)}
                       disabled={disconnectingItemId === account.plaidItemId}
+                      hitSlop={12}
                     >
                       <Text style={styles.disconnectBankText}>
-                        {disconnectingItemId === account.plaidItemId ? 'Disconnecting…' : 'Disconnect'}
+                        {disconnectingItemId === account.plaidItemId
+                          ? 'Disconnecting…'
+                          : confirmingItemId === account.plaidItemId
+                            ? 'Tap again to disconnect this bank (you can reconnect any time)'
+                            : 'Disconnect'}
                       </Text>
                     </Pressable>
                   )}

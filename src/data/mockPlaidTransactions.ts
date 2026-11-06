@@ -36,6 +36,8 @@ export type PlaidTransaction = {
   matchSide: 'from' | 'to' | null;
   matchCreatedEvent: boolean;
   state: BankTxnState;
+  // Dated on/before the account's starting-balance date (already inside that balance): kept, not asking for review.
+  beforeStart: boolean;
 };
 
 export type BankMatchKind =
@@ -68,6 +70,7 @@ type FeedRow = {
   match_side: 'from' | 'to' | null;
   match_created_event: boolean | null;
   state: BankTxnState;
+  before_start: boolean | null;
 };
 
 function rowToTransaction(row: FeedRow): PlaidTransaction {
@@ -91,10 +94,13 @@ function rowToTransaction(row: FeedRow): PlaidTransaction {
     matchSide: row.match_side,
     matchCreatedEvent: row.match_created_event ?? false,
     state: row.state,
+    beforeStart: row.before_start ?? false,
   };
 }
 
 let transactionsSnapshot: PlaidTransaction[] = [];
+// False until the first load for this sign-in finishes, so screens say "Loading…" instead of "Nothing to review".
+let feedLoaded = false;
 const listeners = new Set<() => void>();
 
 function emitChange() {
@@ -114,12 +120,25 @@ export async function loadPlaidTransactions(userId: string) {
   }
 
   transactionsSnapshot = ((data ?? []) as FeedRow[]).map(rowToTransaction);
+  feedLoaded = true;
   emitChange();
 }
 
 export function clearPlaidTransactions() {
   transactionsSnapshot = [];
+  feedLoaded = false;
   emitChange();
+}
+
+export function usePlaidFeedLoaded() {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => feedLoaded,
+    () => feedLoaded
+  );
 }
 
 // ----- what the bank transaction might already be -----
@@ -316,10 +335,16 @@ export async function restoreTransaction(transactionId: string) {
   await afterChange();
 }
 
-// Waiting on the user: not recorded, not excluded. (Pending ones can be
-// reviewed once the bank posts them.)
+// Releases an "earlier" transaction (already inside the starting balance) into review. Deliberate and audited.
+export async function putInReview(transactionId: string) {
+  await call('put_in_review', { p_id: transactionId });
+  await afterChange();
+}
+
+// Waiting on the user: not recorded, not excluded, and not already counted in a starting balance.
+// (Pending ones can be reviewed once the bank posts them.)
 export function getTransactionsNeedingReview(transactions: PlaidTransaction[]) {
-  return transactions.filter((txn) => txn.state === 'needs_review' || txn.state === 'unsure');
+  return transactions.filter((txn) => (txn.state === 'needs_review' || txn.state === 'unsure') && !txn.beforeStart);
 }
 
 export function usePlaidTransactions() {

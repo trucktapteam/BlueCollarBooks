@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 
 import { AppShell } from '@/components/AppShell';
+import { UnappliedPaymentsPanel } from '@/components/UnappliedPaymentsPanel';
 import { formatInvoiceAmount, type InvoicePayment, useInvoices } from '@/data/mockInvoices';
 import { formatDateDisplay, isSameMonthAsDate } from '@/utils/date';
 
@@ -78,6 +79,8 @@ export default function PaymentsScreen() {
           <Text style={[styles.heading, isCompact && styles.headingCompact]}>See every dollar that came in.</Text>
         </View>
       </View>
+
+      <UnappliedPaymentsPanel refreshKey={invoices} />
 
       <View style={styles.summaryCard}>
         <View style={[styles.summaryRow, isCompact && styles.summaryRowCompact]}>

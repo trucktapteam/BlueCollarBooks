@@ -22,6 +22,8 @@ import {
   resolveTransaction,
   restoreTransaction,
   undoTransaction,
+  putInReview,
+  usePlaidFeedLoaded,
   usePlaidTransactions,
   type BankCandidate,
   type BankMatchKind,
@@ -35,7 +37,7 @@ import { formatMoneyCents } from '@/utils/money';
 import { formatDateDisplay } from '@/utils/date';
 import { suggestExpenseCategory } from '@/utils/suggestCategory';
 
-type Tab = 'review' | 'pending' | 'recorded' | 'excluded';
+type Tab = 'review' | 'pending' | 'recorded' | 'excluded' | 'earlier';
 
 const KIND_LABEL: Record<BankMatchKind, string> = {
   expense: 'a business expense',
@@ -53,6 +55,7 @@ export default function TransactionsScreen() {
   const isCompact = width < 760;
   const session = useSession();
   const transactions = usePlaidTransactions();
+  const feedLoaded = usePlaidFeedLoaded();
   const [tab, setTab] = useState<Tab>('review');
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncError, setSyncError] = useState('');
@@ -62,8 +65,11 @@ export default function TransactionsScreen() {
 
   const byState = useMemo(() => {
     const sorted = [...transactions].sort((a, b) => (a.date < b.date ? 1 : -1));
+    const open = (t: PlaidTransaction) => t.state === 'needs_review' || t.state === 'unsure';
     return {
-      review: sorted.filter((t) => t.state === 'needs_review' || t.state === 'unsure'),
+      // Transactions dated on/before a starting-balance date are already inside that balance: kept, not nagging.
+      review: sorted.filter((t) => open(t) && !t.beforeStart),
+      earlier: sorted.filter((t) => open(t) && t.beforeStart),
       pending: sorted.filter((t) => t.state === 'pending'),
       recorded: sorted.filter((t) => t.state === 'recorded'),
       excluded: sorted.filter((t) => t.state === 'excluded'),
@@ -113,6 +119,9 @@ export default function TransactionsScreen() {
     { key: 'pending', label: 'Pending', count: byState.pending.length },
     { key: 'recorded', label: 'Recorded', count: byState.recorded.length },
     { key: 'excluded', label: 'Ignored', count: byState.excluded.length },
+    ...(byState.earlier.length > 0 || tab === 'earlier'
+      ? [{ key: 'earlier' as Tab, label: 'Earlier', count: byState.earlier.length }]
+      : []),
   ];
 
   return (
@@ -171,7 +180,18 @@ export default function TransactionsScreen() {
         </View>
       )}
 
-      {list.length === 0 ? (
+      {tab === 'earlier' && list.length > 0 && (
+        <Text style={styles.noteText}>
+          These happened on or before your starting-balance date, so they are already counted in your starting balance. They are kept
+          here in case you need them. Only put one in review if it is not part of that balance.
+        </Text>
+      )}
+
+      {!feedLoaded ? (
+        <View style={styles.emptyState}>
+          <Text style={styles.emptyTitle}>Loading your bank transactions…</Text>
+        </View>
+      ) : list.length === 0 ? (
         <View style={styles.emptyState}>
           <Text style={styles.emptyTitle}>{tab === 'review' ? 'Nothing to review.' : 'Nothing here.'}</Text>
           <Text style={styles.emptyText}>
@@ -304,6 +324,9 @@ function StatusRow({ transaction, tab }: { transaction: PlaidTransaction; tab: T
           {transaction.matchCreatedEvent ? '' : ' you had already entered'}.
         </Text>
       )}
+      {tab === 'earlier' && (
+        <Text style={styles.noteText}>Already counted in your starting balance, so it is not asking for review.</Text>
+      )}
       {tab === 'excluded' && (
         <Text style={styles.noteText}>Ignored. Your books will not match your bank for this one until you handle it.</Text>
       )}
@@ -319,6 +342,11 @@ function StatusRow({ transaction, tab }: { transaction: PlaidTransaction; tab: T
         {tab === 'excluded' && (
           <Pressable style={styles.secondaryButton} disabled={busy} onPress={() => run(() => restoreTransaction(transaction.id))}>
             <Text style={styles.secondaryButtonText}>{busy ? 'Working…' : 'Put back in review'}</Text>
+          </Pressable>
+        )}
+        {tab === 'earlier' && (
+          <Pressable style={styles.secondaryButton} disabled={busy} onPress={() => run(() => putInReview(transaction.id))}>
+            <Text style={styles.secondaryButtonText}>{busy ? 'Working…' : 'Put in review anyway'}</Text>
           </Pressable>
         )}
         {tab === 'pending' && !transaction.excluded && (
