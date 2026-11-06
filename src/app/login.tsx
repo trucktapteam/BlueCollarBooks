@@ -203,6 +203,10 @@ export default function LoginScreen() {
               {isSubmitting ? <ActivityIndicator color="#111111" /> : <Text style={styles.primaryButtonText}>Sign In</Text>}
             </Pressable>
 
+            <Pressable style={styles.switchModeButton} onPress={() => router.push('/forgot-password')}>
+              <Text style={styles.switchModeText}>Forgot your password?</Text>
+            </Pressable>
+
             <Pressable
               style={styles.switchModeButton}
               onPress={() => {

@@ -2,6 +2,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, usePathname } fr
 import { useEffect } from 'react';
 import { useColorScheme } from 'react-native';
 
+import { IdleGuard } from '@/components/IdleGuard';
 import { useAuthInitialized, useSession } from '@/data/authStore';
 import { hasAccess, useSubscription, useSubscriptionInitialized } from '@/data/subscriptionStore';
 // Side-effect only import: registers the auth listener that loads/clears
@@ -23,11 +24,13 @@ export default function TabLayout() {
   // '/' is the public marketing/welcome page (see src/app/index.tsx) - it
   // needs to render for signed-out visitors instead of bouncing them to
   // /login like every other route does. '/login' is public by nature too.
-  const isPublicRoute = pathname === '/' || pathname === '/login';
+  const isPublicRoute = pathname === '/' || pathname === '/login' || pathname === '/forgot-password';
   // /privacy and /terms are linked from the marketing page footer and need
   // to stay viewable no matter who's looking - signed in or not - so they
   //'re excluded from both redirect checks below entirely.
-  const isAlwaysPublicRoute = pathname === '/privacy' || pathname === '/terms';
+  // /reset-password is reached from the emailed link: Supabase signs the person in with a temporary recovery
+  // session, and that screen must not be redirected to the dashboard or /subscribe before the password is changed.
+  const isAlwaysPublicRoute = pathname === '/privacy' || pathname === '/terms' || pathname === '/reset-password';
 
   useEffect(() => {
     if (isAlwaysPublicRoute) {
@@ -65,6 +68,7 @@ export default function TabLayout() {
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       <Stack screenOptions={{ headerShown: false }} />
+      <IdleGuard />
     </ThemeProvider>
   );
 }

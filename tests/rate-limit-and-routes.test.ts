@@ -85,7 +85,8 @@ const routes = readdirSync(apiDir).filter((f) => f.endsWith('.ts'));
 test('every signed-in API route goes through the shared guard (auth + rate limits); none calls getUserFromAuthHeader itself', () => {
   for (const f of routes) {
     const src = readFileSync(join(apiDir, f), 'utf8');
-    if (f === 'stripe-webhook.ts') continue;
+    // stripe-webhook: authenticated by Stripe's signature. request-password-reset: public by nature, limited per email/IP.
+    if (f === 'stripe-webhook.ts' || f === 'request-password-reset.ts') continue;
     assert.ok(src.includes('guard('), `${f} must call guard()`);
     assert.ok(!src.includes('getUserFromAuthHeader'), `${f} must not authenticate by hand`);
   }

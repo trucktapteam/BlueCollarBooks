@@ -92,3 +92,26 @@ export async function signUpWithPassword(email: string, password: string) {
 export async function signOut() {
   await supabase.auth.signOut();
 }
+
+// Goes through our own API (not supabase.auth directly) so reset requests are rate limited server side.
+// The answer is always the same neutral text, whether or not the email has an account.
+export async function requestPasswordReset(email: string): Promise<string> {
+  const response = await fetch('/api/request-password-reset', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  });
+  if (response.status === 429) {
+    throw new Error('Too many reset requests. Please wait a while and try again.');
+  }
+  const body = await response.json().catch(() => ({}));
+  return body.message ?? 'If that email has an account, we have sent a link to reset the password.';
+}
+
+// Used on /reset-password with the temporary session Supabase creates from the emailed link. After the password
+// changes, every OTHER signed-in device/browser is signed out (a reset usually means "someone else may have it").
+export async function setNewPassword(password: string) {
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) throw error;
+  await supabase.auth.signOut({ scope: 'others' });
+}
