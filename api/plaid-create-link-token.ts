@@ -1,7 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { CountryCode, DepositoryAccountSubtype, Products } from 'plaid';
 import { plaidClient } from '../src/server/plaidAdmin';
-import { getUserFromAuthHeader } from '../src/server/supabaseAdmin';
+import { guard } from '../src/server/guard';
+import { RULES } from '../src/server/rateLimit';
 
 // Called by the client (src/app/dashboard.tsx's ConnectBankButtonReady) when
 // a signed-in user clicks "Connect Bank". Returns a short-lived link_token
@@ -14,10 +15,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const user = await getUserFromAuthHeader(req.headers.authorization);
-  if (!user) {
-    return res.status(401).json({ error: 'Not signed in' });
-  }
+  const g = await guard(req, res, [RULES.plaidLinkToken]);
+  if (!g.ok) return;
+  const user = g.user;
 
   try {
     const response = await plaidClient.linkTokenCreate({

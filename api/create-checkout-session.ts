@@ -1,7 +1,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import type Stripe from 'stripe';
 import { stripe, MONTHLY_PRICE_ID } from '../src/server/stripeAdmin';
-import { supabaseAdmin, getUserFromAuthHeader } from '../src/server/supabaseAdmin';
+import { supabaseAdmin } from '../src/server/supabaseAdmin';
+import { guard } from '../src/server/guard';
+import { RULES } from '../src/server/rateLimit';
 
 // managed_payments is a newer Checkout Session param the installed stripe
 // SDK's TypeScript types (18.5.0) don't know about yet, even though the
@@ -24,8 +26,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const user = await getUserFromAuthHeader(req.headers.authorization);
-  if (!user || !user.email) {
+  const g = await guard(req, res, [RULES.stripeSession]);
+  if (!g.ok) return;
+  const user = g.user;
+  if (!user.email) {
     return res.status(401).json({ error: 'Not signed in' });
   }
 

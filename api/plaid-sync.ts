@@ -1,6 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { plaidClient } from '../src/server/plaidAdmin';
-import { supabaseAdmin, getUserFromAuthHeader } from '../src/server/supabaseAdmin';
+import { supabaseAdmin } from '../src/server/supabaseAdmin';
+import { guard } from '../src/server/guard';
+import { RULES } from '../src/server/rateLimit';
 import { toISODateString } from '../src/utils/date';
 
 // Plaid's error responses come through as an Axios error with the actual
@@ -33,10 +35,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const user = await getUserFromAuthHeader(req.headers.authorization);
-  if (!user) {
-    return res.status(401).json({ error: 'Not signed in' });
+  const g = await guard(req, res, [RULES.plaidBalanceHour, RULES.plaidBalanceCooldown]);
+  if (!g.ok) return;
+  if (g.throttled) {
+    return res.status(200).json({ updated: 0, needsReauth: 0, throttled: true });
   }
+  const user = g.user;
 
   try {
     const { data: items, error: itemsError } = await supabaseAdmin

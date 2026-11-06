@@ -1,7 +1,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { CountryCode } from 'plaid';
 import { plaidClient } from '../src/server/plaidAdmin';
-import { supabaseAdmin, getUserFromAuthHeader } from '../src/server/supabaseAdmin';
+import { supabaseAdmin } from '../src/server/supabaseAdmin';
+import { guard, auditEvent } from '../src/server/guard';
+import { RULES } from '../src/server/rateLimit';
 import { generateId } from '../src/utils/id';
 import { toISODateString } from '../src/utils/date';
 
@@ -17,10 +19,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const user = await getUserFromAuthHeader(req.headers.authorization);
-  if (!user) {
-    return res.status(401).json({ error: 'Not signed in' });
-  }
+  const g = await guard(req, res, [RULES.plaidExchange]);
+  if (!g.ok) return;
+  const user = g.user;
 
   const publicToken = typeof req.body?.publicToken === 'string' ? req.body.publicToken : undefined;
   if (!publicToken) {
@@ -83,6 +84,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       throw accountsError;
     }
 
+    await auditEvent(user.id, 'bank.connect', 'plaid_items', itemId, { accounts: accountRows.length });
     return res.status(200).json({ connected: accountRows.length });
   } catch (error) {
     console.error('Failed to exchange Plaid public token', error);

@@ -1,6 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { plaidClient } from '../src/server/plaidAdmin';
-import { supabaseAdmin, getUserFromAuthHeader } from '../src/server/supabaseAdmin';
+import { supabaseAdmin } from '../src/server/supabaseAdmin';
+import { guard, auditEvent } from '../src/server/guard';
+import { RULES } from '../src/server/rateLimit';
 import { planPlaidPageWrites } from '../src/utils/plaidSyncPlan';
 
 // Same reauth-detection pattern as api/plaid-sync.ts - see that file for the
@@ -26,10 +28,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const user = await getUserFromAuthHeader(req.headers.authorization);
-  if (!user) {
-    return res.status(401).json({ error: 'Not signed in' });
+  const g = await guard(req, res, [RULES.plaidTxSyncHour, RULES.plaidTxSyncCooldown]);
+  if (!g.ok) return;
+  if (g.throttled) {
+    // Synced moments ago: answer normally with nothing new instead of hitting Plaid again.
+    return res.status(200).json({ added: 0, modified: 0, removed: 0, needsReauth: 0, throttled: true });
   }
+  const user = g.user;
 
   try {
     const { data: items, error: itemsError } = await supabaseAdmin
@@ -101,6 +106,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     }
 
+    await auditEvent(user.id, 'bank.sync', 'plaid_items', null, { added, modified, removed, needsReauth });
     return res.status(200).json({ added, modified, removed, needsReauth });
   } catch (error) {
     console.error('Failed to sync Plaid transactions', error);

@@ -1,6 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { stripe } from '../src/server/stripeAdmin';
-import { supabaseAdmin, getUserFromAuthHeader } from '../src/server/supabaseAdmin';
+import { supabaseAdmin } from '../src/server/supabaseAdmin';
+import { guard } from '../src/server/guard';
+import { RULES } from '../src/server/rateLimit';
 
 // Lets a signed-in user manage their own subscription (update card, cancel,
 // see invoices) via Stripe's hosted Customer Portal - no custom billing UI
@@ -11,10 +13,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const user = await getUserFromAuthHeader(req.headers.authorization);
-  if (!user) {
-    return res.status(401).json({ error: 'Not signed in' });
-  }
+  const g = await guard(req, res, [RULES.stripeSession]);
+  if (!g.ok) return;
+  const user = g.user;
 
   const { data: subscription } = await supabaseAdmin
     .from('subscriptions')

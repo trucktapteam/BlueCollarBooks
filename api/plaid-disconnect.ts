@@ -1,6 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { plaidClient } from '../src/server/plaidAdmin';
-import { supabaseAdmin, getUserFromAuthHeader } from '../src/server/supabaseAdmin';
+import { supabaseAdmin } from '../src/server/supabaseAdmin';
+import { guard, auditEvent } from '../src/server/guard';
+import { RULES } from '../src/server/rateLimit';
 
 // Called when a user disconnects a bank connection from the dashboard.
 // Invalidates the access_token at Plaid (so it can no longer be used to
@@ -14,10 +16,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const user = await getUserFromAuthHeader(req.headers.authorization);
-  if (!user) {
-    return res.status(401).json({ error: 'Not signed in' });
-  }
+  const g = await guard(req, res, [RULES.plaidDisconnect]);
+  if (!g.ok) return;
+  const user = g.user;
 
   const itemId = typeof req.body?.itemId === 'string' ? req.body.itemId : undefined;
   if (!itemId) {
@@ -67,6 +68,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       throw itemDeleteError;
     }
 
+    await auditEvent(user.id, 'bank.disconnect', 'plaid_items', itemId);
     return res.status(200).json({ disconnected: true });
   } catch (error) {
     console.error('Failed to disconnect Plaid item', error);

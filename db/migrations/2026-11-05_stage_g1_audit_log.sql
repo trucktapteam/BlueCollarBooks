@@ -53,6 +53,7 @@ begin
   values (p_user_id, (select auth.uid()), p_action, p_entity_type, p_entity_id, coalesce(p_details, '{}'::jsonb));
 end $$;
 revoke all on function public.audit_record(uuid, text, text, text, jsonb) from public, anon, authenticated;
+grant execute on function public.audit_record(uuid, text, text, text, jsonb) to service_role;
 
 -- Generic row trigger. Records only table, op, row id and changed column names.
 create or replace function public._tg_audit_row()
