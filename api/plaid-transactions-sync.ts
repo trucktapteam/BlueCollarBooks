@@ -3,6 +3,7 @@ import { plaidClient } from '../src/server/plaidAdmin';
 import { supabaseAdmin } from '../src/server/supabaseAdmin';
 import { guard, auditEvent } from '../src/server/guard';
 import { RULES } from '../src/server/rateLimit';
+import { readAccessToken } from '../src/server/tokenCrypto';
 import { planPlaidPageWrites } from '../src/utils/plaidSyncPlan';
 
 // Same reauth-detection pattern as api/plaid-sync.ts - see that file for the
@@ -39,7 +40,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     const { data: items, error: itemsError } = await supabaseAdmin
       .from('plaid_items')
-      .select('item_id, access_token, transactions_cursor')
+      .select('item_id, access_token, access_token_enc, transactions_cursor')
       .eq('user_id', user.id);
 
     if (itemsError) {
@@ -61,7 +62,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       try {
         while (hasMore) {
           const response = await plaidClient.transactionsSync({
-            access_token: item.access_token,
+            access_token: readAccessToken(item, user.id),
             cursor,
           });
           const page = response.data;

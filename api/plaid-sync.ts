@@ -3,6 +3,7 @@ import { plaidClient } from '../src/server/plaidAdmin';
 import { supabaseAdmin } from '../src/server/supabaseAdmin';
 import { guard } from '../src/server/guard';
 import { RULES } from '../src/server/rateLimit';
+import { readAccessToken } from '../src/server/tokenCrypto';
 import { toISODateString } from '../src/utils/date';
 
 // Plaid's error responses come through as an Axios error with the actual
@@ -45,7 +46,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     const { data: items, error: itemsError } = await supabaseAdmin
       .from('plaid_items')
-      .select('item_id, access_token')
+      .select('item_id, access_token, access_token_enc')
       .eq('user_id', user.id);
 
     if (itemsError) {
@@ -62,7 +63,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     for (const item of items) {
       let accountsResponse;
       try {
-        accountsResponse = await plaidClient.accountsGet({ access_token: item.access_token });
+        accountsResponse = await plaidClient.accountsGet({ access_token: readAccessToken(item, user.id) });
       } catch (fetchError) {
         const errorCode = getPlaidErrorCode(fetchError);
         if (errorCode && REAUTH_ERROR_CODES.has(errorCode)) {

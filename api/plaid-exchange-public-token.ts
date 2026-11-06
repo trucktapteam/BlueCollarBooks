@@ -4,6 +4,7 @@ import { plaidClient } from '../src/server/plaidAdmin';
 import { supabaseAdmin } from '../src/server/supabaseAdmin';
 import { guard, auditEvent } from '../src/server/guard';
 import { RULES } from '../src/server/rateLimit';
+import { encryptToken } from '../src/server/tokenCrypto';
 import { generateId } from '../src/utils/id';
 import { toISODateString } from '../src/utils/date';
 
@@ -54,7 +55,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       id: generateId(),
       user_id: user.id,
       item_id: itemId,
-      access_token: accessToken,
+      // Only ciphertext is stored. Throws (and nothing is saved) if the server key is not configured.
+      access_token_enc: encryptToken(accessToken, { userId: user.id, itemId }),
       institution_id: item.institution_id,
       institution_name: institutionName,
     });

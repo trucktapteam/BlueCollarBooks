@@ -3,6 +3,7 @@ import { plaidClient } from '../src/server/plaidAdmin';
 import { supabaseAdmin } from '../src/server/supabaseAdmin';
 import { guard, auditEvent } from '../src/server/guard';
 import { RULES } from '../src/server/rateLimit';
+import { readAccessToken } from '../src/server/tokenCrypto';
 
 // Called when a user disconnects a bank connection from the dashboard.
 // Invalidates the access_token at Plaid (so it can no longer be used to
@@ -28,7 +29,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     const { data: item, error: itemLookupError } = await supabaseAdmin
       .from('plaid_items')
-      .select('access_token')
+      .select('item_id, access_token, access_token_enc')
       .eq('item_id', itemId)
       .eq('user_id', user.id)
       .maybeSingle();
@@ -41,7 +42,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     try {
-      await plaidClient.itemRemove({ access_token: item.access_token });
+      await plaidClient.itemRemove({ access_token: readAccessToken(item, user.id) });
     } catch (plaidError) {
       // If Plaid's already invalidated this item on their end (e.g. it was
       // already broken - see api/plaid-sync.ts's needs_reauth handling),
