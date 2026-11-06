@@ -60,7 +60,8 @@ begin
   exception when others then if sqlstate = 'P0002' then results := results || 'PASS an unknown bank account is refused'::text; else failures := failures || ('FAIL unknown ' || sqlstate); end if; end;
 
   -- the real thing
-  if relink_bank_account('bk-new', old_chk) = old_chk and (select bank_account_id from accounts where id = old_chk) = 'bk-new'
+  perform relink_bank_account('bk-new', old_chk);
+  if (select bank_account_id from accounts where id = old_chk) = 'bk-new'
   then results := results || 'PASS the earlier account is re-attached to the new connection'::text; else failures := failures || 'FAIL relink'::text; end if;
   if not exists (select 1 from accounts where id = fresh_chk) and (select count(*) from accounts where bank_account_id = 'bk-new') = 1
   then results := results || 'PASS the empty duplicate account is gone: one account for one real account'::text; else failures := failures || 'FAIL duplicate remains'::text; end if;

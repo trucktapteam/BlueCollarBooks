@@ -63,6 +63,8 @@ declare
 begin
   if tg_op = 'DELETE' then v_row := to_jsonb(old); else v_row := to_jsonb(new); end if;
   v_user := (v_row->>'user_id')::uuid;
+  -- the whole user is being deleted (cascade): their audit rows go with them, nothing to record
+  if not exists (select 1 from auth.users u where u.id = v_user) then return null; end if;
   v_id := coalesce(v_row->>'id', v_row->>'account_id');
   if tg_op = 'UPDATE' then
     v_new := to_jsonb(new); v_old := to_jsonb(old);
