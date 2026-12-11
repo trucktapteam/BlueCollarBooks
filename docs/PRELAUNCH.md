@@ -8,6 +8,8 @@ Recorded, NOT to be built until the owner says.
 4. Invoice amount-field overflow.
 5. React #418 hydration mismatch: logs once per full page load on every route, source not identified. Keep as a defect; do not treat as harmless.
 6. Manual credit-card account creation, for cards that cannot connect through Plaid (a liability account with an explicit owner-entered starting balance). Not implemented; Plaid card support only (see below).
+7. CONFIRMED UX DEFECT (owner, 2026-12-10): Plaid Link account selection. Adding a credit card showed Card 3333 and Card 9999 with NO per-account selection controls (all or nothing), and our exchange route then created every returned account. Do not assume a customer consented to adding every account Plaid returns. Fix proposed in the report: configure Account Select (Multi select) via a Plaid Dashboard Link customization AND add a BCB confirmation screen that creates accounts only for the ones the customer chooses. Not implemented yet. Side effect today: sandbox Card 9999 (Business Credit Card) exists in the books with no starting balance; left unchanged on the owner's instruction.
+8. Plaid sandbox card payments arrive with POSITIVE amounts (AUTOMATIC PAYMENT rows on Card 3333), contrary to Plaid's sign convention; a real bank should send them negative. Decide before production Plaid how the app treats a card row whose category says payment but whose sign says charge (flag it, do not silently flip).
 
 Notes (not defects)
 - Demo accounts Business Checking (4821) / Business Savings (1198) have no starting balances; Cash Available shows "Starting balances needed for 2 accounts". Leave them alone.
