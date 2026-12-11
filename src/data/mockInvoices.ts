@@ -5,6 +5,7 @@ import { generateId } from '@/utils/id';
 import { formatMoneyCents } from '@/utils/money';
 import { computeDueDate, isSameMonthAsDate, isSameYearAsDate } from '@/utils/date';
 import { supabase } from '@/lib/supabase';
+import { refreshStatuses } from '@/utils/invoiceStatus';
 import { writeInvoiceRows, type InvoiceDbClient } from './invoicePersistence';
 import {
   calculateInvoiceBalance,
@@ -238,28 +239,11 @@ export function clearInvoices() {
 // The database only stores whether an invoice is a Draft or has been sent.
 // Everything else the customer sees (Paid, Due Today, Overdue) is derived here
 // from what has actually been paid and the due date.
+// Keeps the same array (identity) when no status changed - see src/utils/invoiceStatus.ts for why that matters.
 function refreshInvoiceStatuses() {
-  const now = new Date();
-  invoicesSnapshot = invoicesSnapshot.map((inv) => {
-    if (inv.status === 'Draft') return inv;
-
-    if (inv.amount > 0 && calculateInvoiceBalance(inv) <= 0) return { ...inv, status: 'Paid' };
-
-    const due = computeDueDate(inv.invoiceDate, inv.terms);
-    if (!due) return { ...inv, status: 'Sent' };
-
-    const dueDateOnly = new Date(due.getFullYear(), due.getMonth(), due.getDate());
-    const todayOnly = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-
-    if (dueDateOnly.getTime() === todayOnly.getTime()) {
-      return { ...inv, status: 'Due Today' };
-    }
-
-    if (dueDateOnly.getTime() < todayOnly.getTime()) {
-      return { ...inv, status: 'Overdue' };
-    }
-
-    return { ...inv, status: 'Sent' };
+  invoicesSnapshot = refreshStatuses(invoicesSnapshot, new Date(), {
+    balanceOf: calculateInvoiceBalance,
+    dueDateOf: (invoice) => computeDueDate(invoice.invoiceDate, invoice.terms),
   });
 }
 
@@ -560,12 +544,23 @@ export async function receiveInvoicePayment(invoiceId: string, paymentInput: Rec
   await loadInvoices(userId);
 }
 
-export function useInvoices() {
-  // Recomputed on every call (not just on load) so a "Sent" invoice that
-  // crosses its due date while the tab is left open updates to "Due
-  // Today"/"Overdue" without needing a full page reload - same behavior
-  // as before this store talked to Supabase.
+// A "Sent" invoice that crosses its due date while the tab is left open must still turn "Due Today"/"Overdue" without a
+// reload. That used to be recomputed inside useInvoices() on every render, which rebuilt the invoice array each time
+// and made every screen that depends on it re-run its data loading in a loop (see src/utils/invoiceStatus.ts).
+// Now a clock does it, outside rendering, and subscribers are only told when a status actually changed.
+function tickInvoiceStatuses() {
+  const before = invoicesSnapshot;
   refreshInvoiceStatuses();
+  if (invoicesSnapshot !== before) emitChange();
+}
+if (typeof window !== 'undefined') {
+  setInterval(tickInvoiceStatuses, 60_000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') tickInvoiceStatuses();
+  });
+}
+
+export function useInvoices() {
   return useSyncExternalStore(
     (listener) => {
       listeners.add(listener);

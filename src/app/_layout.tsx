@@ -1,6 +1,6 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, usePathname } from 'expo-router';
-import { useEffect } from 'react';
-import { useColorScheme } from 'react-native';
+import { useEffect, useSyncExternalStore } from 'react';
+import { View, useColorScheme } from 'react-native';
 
 import { AppErrorBoundary, ErrorFallback } from '@/components/AppErrorBoundary';
 import { IdleGuard } from '@/components/IdleGuard';
@@ -9,6 +9,9 @@ import { hasAccess, useSubscription, useSubscriptionInitialized } from '@/data/s
 // Side-effect only import: registers the auth listener that loads/clears
 // every data store when the signed-in user changes. See src/data/bootstrap.ts.
 import '@/data/bootstrap';
+import { installLastResortRecovery } from '@/utils/lastResortRecovery';
+
+const subscribeNothing = () => () => {};
 
 export default function TabLayout() {
   const colorScheme = useColorScheme();
@@ -66,13 +69,31 @@ export default function TabLayout() {
     }
   }, [authInitialized, session, subscription, subscriptionInitialized, pathname, isPublicRoute, isAlwaysPublicRoute]);
 
+  // Safety net for failures React cannot catch itself (leaves the page blank): a plain-DOM recovery panel.
+  useEffect(() => installLastResortRecovery(), []);
+
+  // The signed-in screens need the browser (session, window size, live data), so the prerendered HTML for them is
+  // only an empty shell. Hydrating a full screen against that shell always mismatched (React error #418) and made
+  // React throw the server HTML away and render everything twice. So for those routes the first client render is the
+  // same empty shell, and the real screen mounts right after hydration. Public pages keep their prerendered content.
+  const hydrated = useSyncExternalStore(
+    subscribeNothing,
+    () => true,
+    () => false
+  );
+  const holdForClient = !hydrated && !isPublicRoute && !isAlwaysPublicRoute;
+
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      {/* Any screen that throws while rendering shows a recovery screen (with navigation) instead of a blank page,
-          and it clears itself when the address changes (so the browser Back button works). */}
-      <AppErrorBoundary resetKey={pathname}>
-        <Stack screenOptions={{ headerShown: false }} />
-      </AppErrorBoundary>
+      {holdForClient ? (
+        <View style={{ flex: 1, backgroundColor: '#111111' }} />
+      ) : (
+        /* Any screen that throws while rendering shows a recovery screen (with navigation) instead of a blank page,
+           and it clears itself when the address changes (so the browser Back button works). */
+        <AppErrorBoundary resetKey={pathname}>
+          <Stack screenOptions={{ headerShown: false }} />
+        </AppErrorBoundary>
+      )}
       <IdleGuard />
     </ThemeProvider>
   );
