@@ -8,8 +8,8 @@ import {
   StyleSheet,
   Text,
   View,
-  useWindowDimensions,
 } from 'react-native';
+import { useWindowDimensions } from '@/hooks/use-window-dimensions';
 
 import { signOut, useSession } from '@/data/authStore';
 import { useSubscription } from '@/data/subscriptionStore';

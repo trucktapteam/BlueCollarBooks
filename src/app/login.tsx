@@ -10,8 +10,8 @@ import {
   Text,
   TextInput,
   View,
-  useWindowDimensions,
 } from 'react-native';
+import { useWindowDimensions } from '@/hooks/use-window-dimensions';
 
 import { signInWithPassword } from '@/data/authStore';
 import { supabase } from '@/lib/supabase';

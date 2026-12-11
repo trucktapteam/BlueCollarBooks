@@ -13,7 +13,8 @@ import { router } from 'expo-router';
 import Head from 'expo-router/head';
 import type { ReactNode } from 'react';
 import { useEffect, useMemo, useState } from 'react';
-import { Image, Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useWindowDimensions } from '@/hooks/use-window-dimensions';
 
 const subscriptionStatusLabels: Record<string, string> = {
   trialing: 'Free trial active',

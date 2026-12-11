@@ -2,6 +2,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, usePathname } fr
 import { useEffect } from 'react';
 import { useColorScheme } from 'react-native';
 
+import { AppErrorBoundary, ErrorFallback } from '@/components/AppErrorBoundary';
 import { IdleGuard } from '@/components/IdleGuard';
 import { useAuthInitialized, useSession } from '@/data/authStore';
 import { hasAccess, useSubscription, useSubscriptionInitialized } from '@/data/subscriptionStore';
@@ -67,8 +68,17 @@ export default function TabLayout() {
 
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <Stack screenOptions={{ headerShown: false }} />
+      {/* Any screen that throws while rendering shows a recovery screen (with navigation) instead of a blank page,
+          and it clears itself when the address changes (so the browser Back button works). */}
+      <AppErrorBoundary resetKey={pathname}>
+        <Stack screenOptions={{ headerShown: false }} />
+      </AppErrorBoundary>
       <IdleGuard />
     </ThemeProvider>
   );
+}
+
+// expo-router's own hook for errors it catches around this layout's screens; same recovery screen.
+export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> }) {
+  return <ErrorFallback error={error} onRetry={() => void retry()} />;
 }

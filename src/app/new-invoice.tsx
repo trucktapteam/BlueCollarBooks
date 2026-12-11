@@ -11,8 +11,8 @@ import {
   Text,
   TextInput,
   View,
-  useWindowDimensions,
 } from 'react-native';
+import { useWindowDimensions } from '@/hooks/use-window-dimensions';
 
 import { AppShell } from '@/components/AppShell';
 import { formatBusinessAddress, useBusinessProfile } from '@/data/mockBusiness';

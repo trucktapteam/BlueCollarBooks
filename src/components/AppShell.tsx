@@ -1,7 +1,8 @@
 import { useBusinessProfile } from '@/data/mockBusiness';
 import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { Image, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useWindowDimensions } from '@/hooks/use-window-dimensions';
 import { BrandColors } from '@/constants/theme';
 const defaultLogo = require('@/assets/images/blue-collar-books-logo.png');
 

@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
 import Head from 'expo-router/head';
-import { useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
-import { usePlaidLink } from 'react-plaid-link';
+import { useEffect, useRef, useState } from 'react';
+import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { AppShell } from '@/components/AppShell';
+import { useWindowDimensions } from '@/hooks/use-window-dimensions';
+import { type PlaidHandler, loadPlaidScript } from '@/utils/plaidLoader';
 import { RelinkPrompt } from '@/components/RelinkPrompt';
 import { BrandColors } from '@/constants/theme';
 import { useActivities } from '@/data/activityStore';
@@ -572,49 +573,75 @@ export default function DashboardScreen() {
   );
 }
 
-// This app's static export server-renders every route (including
-// authenticated ones like this) at build time in Node, then hydrates over
-// that HTML in the browser. react-plaid-link's usePlaidLink hook behaves
-// differently between those two environments (it's inherently browser-only
-// - Plaid Link is a hosted iframe), so calling it directly inside
-// DashboardScreen made the *entire page* throw a hydration mismatch (React
-// error #418) on every load, not just when this button was clicked. Isolating
-// it in its own component that only mounts after the client-side effect
-// below runs means usePlaidLink never executes during the server/hydration
-// pass at all - it's a fresh client-only mount, nothing to mismatch against.
-function ConnectBankButton() {
-  const [hasMounted, setHasMounted] = useState(false);
-  useEffect(() => setHasMounted(true), []);
-
-  if (!hasMounted) {
-    return (
-      <Pressable style={styles.connectBankButton} disabled>
-        <Text style={styles.connectBankButtonText}>Connect Bank</Text>
-      </Pressable>
-    );
-  }
-
-  return <ConnectBankButtonReady />;
-}
-
-// "Connect Bank" flow: fetch a short-lived Plaid Link token, then let
-// react-plaid-link's usePlaidLink hook open Plaid's own hosted UI (bank
-// search + login happens entirely inside that, we never see credentials).
-// On success it hands back a public_token, which the server exchanges for a
-// permanent access_token and pulls the linked accounts in - see
+// "Connect Bank" flow: fetch a short-lived Plaid Link token, load Plaid's script
+// (once per page, only now - see src/utils/plaidLoader.ts), then open Plaid's own
+// hosted UI (bank search + login happens entirely inside that, we never see
+// credentials). On success it hands back a public_token, which the server
+// exchanges for a permanent access_token and pulls the linked accounts in - see
 // api/plaid-create-link-token.ts and api/plaid-exchange-public-token.ts.
-function ConnectBankButtonReady() {
+//
+// Nothing here touches the browser while rendering, so there is no hydration
+// difference to worry about, and the Plaid script is never injected or removed
+// by this component mounting/unmounting (that used to embed Plaid twice).
+function ConnectBankButton() {
   const session = useSession();
-  // react-plaid-link's token option is typed as a plain string (not
-  // nullable) - an empty string is its own documented way of saying "not
-  // ready yet", so that's the "no token" state here rather than null.
-  const [plaidLinkToken, setPlaidLinkToken] = useState('');
   const [isConnectingBank, setIsConnectingBank] = useState(false);
   const [bankConnectError, setBankConnectError] = useState('');
+  const handlerRef = useRef<PlaidHandler | null>(null);
+  const aliveRef = useRef(true);
+  // The latest session, so a long-open Plaid window still exchanges with a fresh token.
+  const sessionRef = useRef(session);
+  useEffect(() => {
+    sessionRef.current = session;
+  }, [session]);
+
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+      handlerRef.current?.destroy();
+      handlerRef.current = null;
+    };
+  }, []);
+
+  function finishPlaidLink() {
+    handlerRef.current?.destroy();
+    handlerRef.current = null;
+    if (aliveRef.current) setIsConnectingBank(false);
+  }
+
+  async function exchangePublicToken(publicToken: string) {
+    const current = sessionRef.current;
+    const accessToken = current?.access_token;
+    try {
+      if (!accessToken) {
+        throw new Error('You need to be signed in.');
+      }
+      const response = await fetch('/api/plaid-exchange-public-token', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ publicToken }),
+      });
+      if (!response.ok) {
+        const body = await response.json();
+        throw new Error(body.error ?? 'Could not connect bank account.');
+      }
+      if (current?.user.id) {
+        await loadBankAccounts(current.user.id);
+      }
+    } catch (error) {
+      if (aliveRef.current) setBankConnectError(error instanceof Error ? error.message : 'Something went wrong. Try again.');
+    } finally {
+      finishPlaidLink();
+    }
+  }
 
   async function startBankConnect() {
     const accessToken = session?.access_token;
-    if (!accessToken) return;
+    if (!accessToken || isConnectingBank) return;
 
     setBankConnectError('');
     setIsConnectingBank(true);
@@ -627,63 +654,27 @@ function ConnectBankButtonReady() {
       if (!response.ok || !body.linkToken) {
         throw new Error(body.error ?? 'Could not start bank connection.');
       }
-      setPlaidLinkToken(body.linkToken);
+      const plaid = await loadPlaidScript();
+      if (!aliveRef.current) return;
+      handlerRef.current?.destroy();
+      handlerRef.current = plaid.create({
+        token: body.linkToken,
+        onSuccess: (publicToken) => {
+          void exchangePublicToken(publicToken);
+        },
+        onExit: (plaidError) => {
+          if (plaidError && aliveRef.current) {
+            setBankConnectError(plaidError.display_message ?? 'Bank connection was canceled.');
+          }
+          finishPlaidLink();
+        },
+      });
+      handlerRef.current.open();
     } catch (error) {
       setBankConnectError(error instanceof Error ? error.message : 'Something went wrong. Try again.');
-      setIsConnectingBank(false);
+      finishPlaidLink();
     }
   }
-
-  function resetPlaidLink() {
-    setIsConnectingBank(false);
-    setPlaidLinkToken('');
-  }
-
-  const { open: openPlaidLink, ready: plaidLinkReady } = usePlaidLink({
-    token: plaidLinkToken,
-    onSuccess: async (publicToken) => {
-      const accessToken = session?.access_token;
-      try {
-        if (!accessToken) {
-          throw new Error('You need to be signed in.');
-        }
-        const response = await fetch('/api/plaid-exchange-public-token', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ publicToken }),
-        });
-        if (!response.ok) {
-          const body = await response.json();
-          throw new Error(body.error ?? 'Could not connect bank account.');
-        }
-        if (session?.user.id) {
-          await loadBankAccounts(session.user.id);
-        }
-      } catch (error) {
-        setBankConnectError(error instanceof Error ? error.message : 'Something went wrong. Try again.');
-      } finally {
-        resetPlaidLink();
-      }
-    },
-    onExit: (plaidError) => {
-      if (plaidError) {
-        setBankConnectError(plaidError.display_message ?? 'Bank connection was canceled.');
-      }
-      resetPlaidLink();
-    },
-  });
-
-  // react-plaid-link only exposes the Link UI via this open() call, not as a
-  // prop - fetching the token (above) and opening it are two separate
-  // steps, so open as soon as a fresh token is ready.
-  useEffect(() => {
-    if (plaidLinkToken && plaidLinkReady) {
-      openPlaidLink();
-    }
-  }, [plaidLinkToken, plaidLinkReady, openPlaidLink]);
 
   return (
     <>

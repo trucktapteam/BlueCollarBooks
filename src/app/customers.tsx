@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
 import Head from 'expo-router/head';
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useWindowDimensions } from '@/hooks/use-window-dimensions';
 
 import { AppShell } from '@/components/AppShell';
 import { ReceivePaymentModal } from '@/components/ReceivePaymentModal';

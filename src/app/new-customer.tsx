@@ -1,7 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import Head from 'expo-router/head';
 import { useEffect, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useWindowDimensions } from '@/hooks/use-window-dimensions';
 
 import { AppShell } from '@/components/AppShell';
 import { saveCustomer, useCustomers } from '@/data/mockCustomers';
