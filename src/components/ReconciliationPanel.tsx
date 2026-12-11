@@ -20,6 +20,7 @@ const SOURCE_LABEL: Record<string, string> = {
   loan: 'Loan',
   loan_payment: 'Loan payment',
   refund: 'Refund',
+  interest: 'Bank interest earned',
   equipment: 'Equipment purchase',
 };
 

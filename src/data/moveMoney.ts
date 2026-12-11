@@ -144,6 +144,7 @@ export type ActivityKind =
   | 'loan_received'
   | 'loan_payment'
   | 'refund'
+  | 'interest'
   | 'equipment'
   | 'customer_payment';
 
@@ -224,6 +225,9 @@ export function voidActivity(activity: Pick<MoneyActivity, 'id' | 'kind'>) {
       return call('void_loan_payment', { p_id: activity.id });
     case 'refund':
       return call('void_refund', { p_id: activity.id });
+    case 'interest':
+      // Bank interest only exists because of a bank transaction; it is undone from the Bank Feed.
+      throw new Error('To undo bank interest, undo it from your bank transactions.');
     case 'equipment':
       return call('void_fixed_asset', { p_id: activity.id });
     case 'customer_payment':

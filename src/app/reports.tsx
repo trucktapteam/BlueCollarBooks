@@ -53,7 +53,11 @@ const FRIENDLY_NAMES: Record<string, string> = {
   'Owner Contributions': 'Money you put in',
   'Owner Draws': 'Money you took out',
   'Profit to date': 'Profit so far',
+  'Interest Income': 'Bank interest earned',
 };
+
+// Bank interest is income that is already cash. It is shown on its own line, never lumped into customer sales.
+const INTEREST_INCOME_NAME = 'Interest Income';
 
 function friendly(name: string) {
   return FRIENDLY_NAMES[name] ?? name;
@@ -105,6 +109,12 @@ export default function ReportsScreen() {
   const expenseLines = (profitLines ?? [])
     .filter((line) => line.section === 'expense')
     .sort((first, second) => second.amountCents - first.amountCents);
+  const salesTotal = incomeLines
+    .filter((line) => line.section === 'income' && line.name !== INTEREST_INCOME_NAME)
+    .reduce((total, line) => total + line.amountCents, 0);
+  const interestTotal = incomeLines
+    .filter((line) => line.section === 'income' && line.name === INTEREST_INCOME_NAME)
+    .reduce((total, line) => total + line.amountCents, 0);
   const income = incomeLines.reduce((total, line) => total + line.amountCents, 0);
   const totalExpenses = sumLines(profitLines ?? [], 'expense');
   const netProfit = income - totalExpenses;
@@ -224,9 +234,15 @@ export default function ReportsScreen() {
         <View style={styles.reportRow}>
           <Text style={styles.reportLabel}>{incomeLabel}</Text>
           <Text style={styles.reportAmount}>
-            {formatInvoiceAmount(incomeLines.filter((line) => line.section === 'income').reduce((total, line) => total + line.amountCents, 0))}
+            {formatInvoiceAmount(salesTotal)}
           </Text>
         </View>
+        {interestTotal !== 0 && (
+          <View style={styles.reportRow}>
+            <Text style={styles.reportLabel}>Bank interest earned</Text>
+            <Text style={styles.reportAmount}>{formatInvoiceAmount(interestTotal)}</Text>
+          </View>
+        )}
         {incomeLines
           .filter((line) => line.section === 'unapplied')
           .map((line) => (

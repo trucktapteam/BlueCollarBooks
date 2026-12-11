@@ -48,7 +48,8 @@ export type BankMatchKind =
   | 'transfer'
   | 'loan_received'
   | 'loan_payment'
-  | 'refund';
+  | 'refund'
+  | 'interest';
 
 type FeedRow = {
   id: string;
@@ -278,6 +279,7 @@ export type ResolveKind =
   | 'transfer_from'
   | 'customer_payment'
   | 'refund'
+  | 'interest'
   | 'unsure';
 
 export type ResolveParams = {

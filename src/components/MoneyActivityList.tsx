@@ -52,6 +52,8 @@ export function MoneyActivityList({ reloadKey }: { reloadKey: unknown }) {
         return `Loan payment${a.label ? ` (${a.label})` : ''}: ${amount} from ${name(a.accountId)}${a.interestCents ? `, ${formatMoneyCents(a.interestCents)} of it interest` : ''}`;
       case 'refund':
         return `Money back (refund): ${amount} into ${name(a.accountId)}${a.category ? ` - ${a.category}` : ''}`;
+      case 'interest':
+        return `Bank interest earned: ${amount} into ${name(a.accountId)}`;
       case 'equipment':
         return `Equipment: ${a.label ?? ''} - ${amount}`;
       case 'customer_payment':
@@ -183,6 +185,10 @@ function ActivityRow({
 
       {!!error && <Text style={styles.error}>{error}</Text>}
 
+      {!item.voided && item.kind === 'interest' && (
+        <Text style={styles.meta}>To undo this, go to your bank transactions and undo it there.</Text>
+      )}
+
       {!item.voided && (
         <View style={styles.actions}>
           {canEdit && !editing && (
@@ -200,7 +206,7 @@ function ActivityRow({
               </Pressable>
             </>
           )}
-          {!editing &&
+          {!editing && item.kind !== 'interest' &&
             (confirmVoid ? (
               <>
                 <Pressable style={styles.buttonDanger} onPress={() => run(() => voidActivity(item))} disabled={busy}>

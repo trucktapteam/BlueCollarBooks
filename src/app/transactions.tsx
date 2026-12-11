@@ -49,6 +49,7 @@ const KIND_LABEL: Record<BankMatchKind, string> = {
   loan_received: 'a loan you received',
   loan_payment: 'a loan payment',
   refund: 'money back (a refund)',
+  interest: 'bank interest earned',
 };
 
 export default function TransactionsScreen() {
@@ -481,6 +482,10 @@ function ReviewRow({ transaction }: { transaction: PlaidTransaction }) {
     { key: 'loan_received', label: 'A loan I received' },
     { key: 'transfer_from', label: 'Moved from my other account' },
     { key: 'refund', label: 'Refund / money back' },
+    // Bank interest only makes sense for a bank or savings account, never a credit card.
+    ...(moneyAccounts.find((a) => a.id === transaction.accountId)?.kind === 'bank'
+      ? [{ key: 'interest' as ResolveKind, label: 'Bank interest earned' }]
+      : []),
     { key: 'unsure', label: 'Other / not sure' },
   ];
   const choices = moneyIn ? inChoices : outChoices;
