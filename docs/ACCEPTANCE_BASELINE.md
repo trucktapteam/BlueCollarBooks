@@ -53,7 +53,7 @@ Still untested live: customer refunds (not supported, punch list 19), equipment 
 
 ## Standing rules for further tests
 
-Sandbox and test data only; no switching Plaid or Stripe to production; no public signups; no new feature work outside the approved scope; stop if any figure differs; no direct database writes for accounting; do not press the account relink prompt (punch list 21); documentation-only commits are local, and the owner pushes and deploys.
+Every acceptance-test database query must be explicitly scoped to the designated sandbox user (`user_id = '2d9742fc-10cb-4859-a8a8-9b2326a7f30d'`, including counts, balances, sums and reports; join through a user-scoped table when a table has no `user_id`). An unscoped query reads other users' data and can show misleading figures (on 2026-12-11 an unscoped count briefly showed 41 entries instead of 33). Sandbox and test data only; no switching Plaid or Stripe to production; no public signups; no new feature work outside the approved scope; stop if any figure differs; no direct database writes for accounting; do not press the account relink prompt (punch list 21); documentation-only commits are local, and the owner pushes and deploys.
 
 ## Finding: why recorded feed rows still show `review_state = 'open'`
 
