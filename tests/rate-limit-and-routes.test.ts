@@ -86,7 +86,8 @@ test('every signed-in API route goes through the shared guard (auth + rate limit
   for (const f of routes) {
     const src = readFileSync(join(apiDir, f), 'utf8');
     // stripe-webhook: authenticated by Stripe's signature. request-password-reset: public by nature, limited per email/IP.
-    if (f === 'stripe-webhook.ts' || f === 'request-password-reset.ts') continue;
+    // plaid-cleanup-pending: called by Vercel Cron, authenticated by CRON_SECRET (see tests/account-selection.test.ts).
+    if (f === 'stripe-webhook.ts' || f === 'request-password-reset.ts' || f === 'plaid-cleanup-pending.ts') continue;
     assert.ok(src.includes('guard('), `${f} must call guard()`);
     assert.ok(!src.includes('getUserFromAuthHeader'), `${f} must not authenticate by hand`);
   }

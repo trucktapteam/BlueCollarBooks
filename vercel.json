@@ -5,5 +5,11 @@
       "source": "/((?!api/)(?!.*\\.[a-zA-Z0-9]+$).*)",
       "destination": "/index.html"
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/plaid-cleanup-pending",
+      "schedule": "17 9 * * *"
+    }
   ]
 }

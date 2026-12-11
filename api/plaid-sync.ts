@@ -47,7 +47,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const { data: items, error: itemsError } = await supabaseAdmin
       .from('plaid_items')
       .select('item_id, access_token, access_token_enc')
-      .eq('user_id', user.id);
+      .eq('user_id', user.id)
+      .eq('status', 'active');
 
     if (itemsError) {
       throw itemsError;

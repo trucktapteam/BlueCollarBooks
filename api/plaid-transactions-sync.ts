@@ -5,6 +5,7 @@ import { guard, auditEvent } from '../src/server/guard';
 import { RULES } from '../src/server/rateLimit';
 import { readAccessToken } from '../src/server/tokenCrypto';
 import { planPlaidPageWrites } from '../src/utils/plaidSyncPlan';
+import { keepConfirmedAccountRows } from '../src/utils/plaidLinkPlan';
 
 // Same reauth-detection pattern as api/plaid-sync.ts - see that file for the
 // full explanation of these error codes.
@@ -41,7 +42,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const { data: items, error: itemsError } = await supabaseAdmin
       .from('plaid_items')
       .select('item_id, access_token, access_token_enc, transactions_cursor')
-      .eq('user_id', user.id);
+      .eq('user_id', user.id)
+      // A connection still waiting for the customer to choose accounts is never synced.
+      .eq('status', 'active');
 
     if (itemsError) {
       throw itemsError;
@@ -49,6 +52,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!items || items.length === 0) {
       return res.status(200).json({ added: 0, modified: 0, removed: 0, needsReauth: 0 });
     }
+
+    // Only accounts the customer confirmed (they have a bank_accounts row) may have transactions stored; anything
+    // else the bank shares on the same connection is ignored.
+    const { data: confirmedRows, error: confirmedError } = await supabaseAdmin
+      .from('bank_accounts')
+      .select('plaid_account_id')
+      .eq('user_id', user.id)
+      .not('plaid_account_id', 'is', null);
+    if (confirmedError) {
+      throw confirmedError;
+    }
+    const confirmed = new Set((confirmedRows ?? []).map((r) => r.plaid_account_id as string));
 
     let added = 0;
     let modified = 0;
@@ -67,7 +82,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           });
           const page = response.data;
 
-          const { addedRows, modifiedRows, removedIds } = planPlaidPageWrites(page);
+          const planned = planPlaidPageWrites(page);
+          const addedRows = keepConfirmedAccountRows(planned.addedRows, confirmed);
+          const modifiedRows = keepConfirmedAccountRows(planned.modifiedRows, confirmed);
+          const removedIds = planned.removedIds;
 
           // One atomic database call per page: writes the rows, keeps a pending
           // charge and the posted charge that replaced it as ONE transaction

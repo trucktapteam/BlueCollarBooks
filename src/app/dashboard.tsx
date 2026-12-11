@@ -7,6 +7,7 @@ import { AppShell } from '@/components/AppShell';
 import { useWindowDimensions } from '@/hooks/use-window-dimensions';
 import { type PlaidHandler, loadPlaidScript } from '@/utils/plaidLoader';
 import { RelinkPrompt } from '@/components/RelinkPrompt';
+import { PendingAccountsPrompt } from '@/components/PendingAccountsPrompt';
 import { BrandColors } from '@/constants/theme';
 import { useActivities } from '@/data/activityStore';
 import { useSession } from '@/data/authStore';
@@ -49,6 +50,7 @@ export default function DashboardScreen() {
   const [confirmingItemId, setConfirmingItemId] = useState<string | null>(null);
   const [isRefreshingBalances, setIsRefreshingBalances] = useState(false);
   const [bankActionError, setBankActionError] = useState('');
+  const [selectionVersion, setSelectionVersion] = useState(0);
   const profile = useBusinessProfile();
   const bankAccounts = useBankAccounts();
   const expenses = useExpenses();
@@ -406,6 +408,8 @@ export default function DashboardScreen() {
             </View>
           )}
 
+          <PendingAccountsPrompt reloadKey={selectionVersion} />
+
           <RelinkPrompt key={bankAccounts.map((a) => a.id).join('|')} />
 
           <View style={styles.detailList}>
@@ -442,8 +446,8 @@ export default function DashboardScreen() {
             ))}
           </View>
 
-          <ConnectBankButton />
-          <ConnectBankButton kind="card" />
+          <ConnectBankButton onConnected={() => setSelectionVersion((v) => v + 1)} />
+          <ConnectBankButton kind="card" onConnected={() => setSelectionVersion((v) => v + 1)} />
           {!!bankActionError && <Text style={styles.bankConnectErrorText}>{bankActionError}</Text>}
         </View>
 
@@ -584,7 +588,7 @@ export default function DashboardScreen() {
 // Nothing here touches the browser while rendering, so there is no hydration
 // difference to worry about, and the Plaid script is never injected or removed
 // by this component mounting/unmounting (that used to embed Plaid twice).
-function ConnectBankButton({ kind = 'bank' }: { kind?: 'bank' | 'card' }) {
+function ConnectBankButton({ kind = 'bank', onConnected }: { kind?: 'bank' | 'card'; onConnected?: () => void }) {
   const session = useSession();
   const [isConnectingBank, setIsConnectingBank] = useState(false);
   const [bankConnectError, setBankConnectError] = useState('');
@@ -630,9 +634,9 @@ function ConnectBankButton({ kind = 'bank' }: { kind?: 'bank' | 'card' }) {
         const body = await response.json();
         throw new Error(body.error ?? 'Could not connect bank account.');
       }
-      if (current?.user.id) {
-        await loadBankAccounts(current.user.id);
-      }
+      // The bank connection is held until the customer chooses accounts on the confirmation screen; nothing has been
+      // added to the books yet, so there is nothing to reload here - just ask the screen to look again.
+      onConnected?.();
     } catch (error) {
       if (aliveRef.current) setBankConnectError(error instanceof Error ? error.message : 'Something went wrong. Try again.');
     } finally {

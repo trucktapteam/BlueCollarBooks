@@ -16,6 +16,7 @@ export const RULES = {
   authFailIp: { name: 'auth_fail_ip', windowSeconds: 60, max: 30 },
   plaidLinkToken: { name: 'plaid_link_token', windowSeconds: 3600, max: 10 },
   plaidExchange: { name: 'plaid_exchange', windowSeconds: 3600, max: 10 },
+  plaidSelect: { name: 'plaid_select', windowSeconds: 3600, max: 60 },
   plaidDisconnect: { name: 'plaid_disconnect', windowSeconds: 3600, max: 10 },
   plaidTxSyncCooldown: { name: 'plaid_tx_sync_cooldown', windowSeconds: 30, max: 1, kind: 'soft' },
   plaidTxSyncHour: { name: 'plaid_tx_sync_hour', windowSeconds: 3600, max: 40 },

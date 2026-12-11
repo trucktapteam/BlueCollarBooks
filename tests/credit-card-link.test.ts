@@ -79,7 +79,6 @@ test('wiring: routes use the plan; exchange removes an empty item; seed maps cre
   assert.match(token, /parseLinkKind\(req\.body\?\.kind\)/);
   assert.match(exchange, /selectAccountsForLink\(kind, accounts, known\)/);
   assert.match(exchange, /itemRemove/);
-  assert.match(exchange, /accepted\.map\(/);
   // The exchange must check for an empty selection BEFORE it inserts the plaid_items row.
   assert.ok(exchange.indexOf('accepted.length === 0') < exchange.indexOf("from('plaid_items').insert"));
   const migrations = readdirMigrationsText();

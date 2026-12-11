@@ -31,7 +31,7 @@ begin
     n := n + 1; failures := failures || ('FAIL anon can execute ' || r.sig);
   end loop;
   -- 5. server-only functions stay server-only
-  foreach s in array array['apply_plaid_sync_page','audit_record','rate_limit_hit'] loop
+  foreach s in array array['apply_plaid_sync_page','audit_record','rate_limit_hit','confirm_staged_accounts','discard_pending_item'] loop
     n := n + 1;
     if exists (select 1 from pg_proc where proname = s and pronamespace = 'public'::regnamespace and (has_function_privilege('authenticated', oid, 'execute') or has_function_privilege('anon', oid, 'execute')))
     then failures := failures || ('FAIL ' || s || ' exposed to users'); end if;
@@ -49,7 +49,8 @@ begin
   n := n + 1;
   if has_table_privilege('authenticated', 'public.audit_log', 'insert') or has_table_privilege('authenticated', 'public.audit_log', 'update') or has_table_privilege('authenticated', 'public.audit_log', 'delete')
      or has_table_privilege('anon', 'public.audit_log', 'select') or has_table_privilege('authenticated', 'public.rate_limits', 'select') or has_table_privilege('anon', 'public.rate_limits', 'select')
-  then failures := failures || 'FAIL audit_log / rate_limits privileges too wide'; end if;
+     or has_table_privilege('authenticated', 'public.plaid_staged_accounts', 'select') or has_table_privilege('anon', 'public.plaid_staged_accounts', 'select')
+  then failures := failures || 'FAIL audit_log / rate_limits / staging privileges too wide'; end if;
   if array_length(failures,1) is null then raise exception 'ALL PASS (% groups checked)', n;
   else raise exception '% FAILURES: %', array_length(failures,1), array_to_string(failures,' | '); end if;
 end

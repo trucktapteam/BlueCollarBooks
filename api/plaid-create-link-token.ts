@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { CountryCode, Products, type LinkTokenAccountFilters } from 'plaid';
-import { linkAccountFilters, parseLinkKind } from '../src/utils/plaidLinkPlan';
+import { linkAccountFilters, linkCustomizationParam, parseLinkKind } from '../src/utils/plaidLinkPlan';
 import { plaidClient } from '../src/server/plaidAdmin';
 import { guard } from '../src/server/guard';
 import { RULES } from '../src/server/rateLimit';
@@ -38,6 +38,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       // cards ONLY, so a second link to a bank that is already connected can
       // never re-import Checking/Savings under new Plaid account ids.
       account_filters: linkAccountFilters(kind) as LinkTokenAccountFilters,
+      // Optional: name of a Link customization created in the Plaid Dashboard (Account Select = Multi select) so
+      // customers can pick individual accounts inside Link. Unset = Plaid's default behavior. Whatever Link does,
+      // BCB still asks the customer to confirm every account before adding it.
+      ...linkCustomizationParam(process.env),
     });
 
     return res.status(200).json({ linkToken: response.data.link_token });
