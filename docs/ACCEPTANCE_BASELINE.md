@@ -17,8 +17,19 @@ All tests ran in production (https://www.bluecollarbookspro.com) on the sandbox 
 | 9 | Vendor purchase ($60, Dec 3, Office) | Dr Office $60 / Cr Gingham $60, one expense, one match, traceable to the imported bank row. |
 | 10 | Vendor refund ($25, Dec 4, Office) | Dr Gingham $25 / Cr Office $25 as its own refund record and entry. Net Office $35. No income created. Gingham reconciled: books $1,000 = bank $1,000. |
 | 11 | Undo of the vendor refund (Dec 4, $25, Gingham) from the Bank Feed Recorded tab | Separate reversing entry (Dr Office $25 / Cr Gingham $25, memo "Voided", dated Dec 4, `reverses_entry_id` = original). Original entry untouched. Refund row kept with `voided_at`; match kept with `undone_at` and "You undid it."; no live match; feed row back in To review. $60 purchase and its match untouched. See baseline below. |
+| 12 | Re-record the same Dec 4 $25 vendor refund (Office) from the Bank Feed after the Undo | New refund record and new entry (Dr Gingham $25 / Cr Office $25, dated Dec 4). No duplicate-looking warning. Original refund entry and its reversal unchanged; old refund row still voided; old match still undone. One live match, pointing at the new refund. Every figure back to the test 10 baseline. |
 
-## Baseline after test 11 (the starting point for the next test)
+## Baseline after test 12 (restored; the starting point for the next test)
+
+Ledger: 33 journal entries, all balanced (original refund entry `e0fe4437…`, its reversal `1b24d13c…`, and the new refund entry, all intact). 2 refund records: `5a86b20d…` voided, `0bf7a1d1…` active. The refund transaction has two match rows: the old one undone ("You undid it.") and one live match to the new refund. 9 active bank matches. 44 bank feed rows (35 To review, 9 Recorded).
+
+Reports and balances are identical to the test 10 baseline: Gingham $1,000 (bank $1,000, "They agree", 0 unrecorded, $0 unexplained), Office $35, cash Money In $504.22 / Money Out $48.73 / Profit $455.49, accrual Profit $575.49, December cash profit $460.67 (Money Out $39.33), December accrual $80.67 (ledger only). Opening Balance Equity -$140.28, Owner Contributions $500, A/R $120. The $60 purchase and its match were not touched. Other accounts' reconciliation is unchanged (Card 3333 still carries its pre-existing $12,471 unexplained gap).
+
+Move Money: by default only the active refund is listed (with Edit and Void). Under "Show voided" the old refund also appears, struck through and greyed with a "Voided" label and no buttons. The two rows use identical wording and the same date, so only the styling tells them apart (punch list 31).
+
+Test 12 shows that an undone bank transaction can be recorded again without editing any historical record, and that the Undo plus re-record cycle leaves no duplicate financial effect.
+
+## Baseline after test 11 (superseded by the baseline above)
 
 Ledger: 32 journal entries, all balanced. 44 bank feed rows (36 To review, 8 Recorded, 0 Pending, 0 Ignored). 8 active bank matches. 0 live refunds.
 
