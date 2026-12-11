@@ -16,8 +16,19 @@ All tests ran in production (https://www.bluecollarbookspro.com) on the sandbox 
 | 8 | New sandbox bank (First Gingham) with opening balance | Opening balance $1,035.00 as of Dec 2 through the dashboard form: Dr Gingham / Cr Opening Balance Equity. Bank balance $1,000 explained by $35 net unrecorded activity. |
 | 9 | Vendor purchase ($60, Dec 3, Office) | Dr Office $60 / Cr Gingham $60, one expense, one match, traceable to the imported bank row. |
 | 10 | Vendor refund ($25, Dec 4, Office) | Dr Gingham $25 / Cr Office $25 as its own refund record and entry. Net Office $35. No income created. Gingham reconciled: books $1,000 = bank $1,000. |
+| 11 | Undo of the vendor refund (Dec 4, $25, Gingham) from the Bank Feed Recorded tab | Separate reversing entry (Dr Office $25 / Cr Gingham $25, memo "Voided", dated Dec 4, `reverses_entry_id` = original). Original entry untouched. Refund row kept with `voided_at`; match kept with `undone_at` and "You undid it."; no live match; feed row back in To review. $60 purchase and its match untouched. See baseline below. |
 
-## Baseline after test 10 (the starting point for the next test)
+## Baseline after test 11 (the starting point for the next test)
+
+Ledger: 32 journal entries, all balanced. 44 bank feed rows (36 To review, 8 Recorded, 0 Pending, 0 Ignored). 8 active bank matches. 0 live refunds.
+
+Reports (2026): cash view Money In $504.22, Money Out $73.73, Profit $430.49. Accrual view Money invoiced $620, Profit $550.49. December: cash profit $435.67 (dashboard), Money Out $64.33, accrual profit $55.67 (ledger only).
+
+Balances: Gingham (4455) $975 (bank $1,000, +$25 is the one unrecorded refund row). Office $60. Opening Balance Equity -$140.28, Owner Contributions $500, Accounts Receivable $120. All other balances as in the test 10 baseline below.
+
+Note: the Undo reversal is dated Dec 4 (the original date), not Dec 11 (punch list 30). The voided refund appears in Move Money only under "Show voided", struck through and labelled Voided (punch list 29).
+
+## Baseline after test 10 (the starting point for test 11; superseded by the baseline above)
 
 Ledger: 31 journal entries, all balanced. 44 bank feed rows (35 To review, 9 Recorded, 0 Pending, 0 Ignored). 7 bank-linked accounts in the books. 9 active bank matches (plus one undone owner-draw match).
 
