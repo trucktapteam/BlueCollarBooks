@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { loadLedgerAccounts } from './ledgerAccounts';
 import { supabase } from '@/lib/supabase';
+import { sumCashBalances } from '@/utils/plaidLinkPlan';
 
 export type BankAccount = {
   id: string;
@@ -19,6 +20,8 @@ export type BankAccount = {
   // (expired credentials, forced re-verification, etc.) before balances
   // can refresh again.
   needsReauth: boolean;
+  // Plaid's account subtype ('checking', 'savings', 'credit card'...). Null for manual accounts.
+  subtype: string | null;
 };
 
 type BankAccountRow = {
@@ -29,6 +32,7 @@ type BankAccountRow = {
   last_updated: string | null;
   plaid_item_id: string | null;
   needs_reauth: boolean | null;
+  subtype?: string | null;
 };
 
 function rowToBankAccount(row: BankAccountRow): BankAccount {
@@ -40,6 +44,7 @@ function rowToBankAccount(row: BankAccountRow): BankAccount {
     lastUpdated: row.last_updated ?? '',
     plaidItemId: row.plaid_item_id,
     needsReauth: row.needs_reauth ?? false,
+    subtype: row.subtype ?? null,
   };
 }
 
@@ -80,7 +85,8 @@ export function clearBankAccounts() {
 // Total cash across every bank account, in cents. Used as the baseline for
 // the Dashboard's "Cash Available" figure - see src/app/index.tsx.
 export function sumBankAccountBalances(accounts: BankAccount[]) {
-  return accounts.reduce((total, account) => total + account.balance, 0);
+  // A credit card's balance is money owed, never cash - leave it out of the cash total.
+  return sumCashBalances(accounts);
 }
 
 export function useBankAccounts() {

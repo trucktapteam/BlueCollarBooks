@@ -7,6 +7,7 @@ import { RULES } from '../src/server/rateLimit';
 import { encryptToken } from '../src/server/tokenCrypto';
 import { generateId } from '../src/utils/id';
 import { toISODateString } from '../src/utils/date';
+import { parseLinkKind, selectAccountsForLink } from '../src/utils/plaidLinkPlan';
 
 // Called by the client once Plaid Link's onSuccess fires with a short-lived
 // public_token. Exchanges it for a permanent access_token (stored server-
@@ -24,6 +25,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!g.ok) return;
   const user = g.user;
 
+  const kind = parseLinkKind(req.body?.kind);
   const publicToken = typeof req.body?.publicToken === 'string' ? req.body.publicToken : undefined;
   if (!publicToken) {
     return res.status(400).json({ error: 'Missing publicToken' });
@@ -51,6 +53,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     }
 
+    // Identity is the Plaid account id. Never store an account type this link is not allowed
+    // to bring in (a card-only link stores cards only), and never re-store one we already have.
+    const { data: knownRows, error: knownError } = await supabaseAdmin
+      .from('bank_accounts')
+      .select('plaid_account_id')
+      .in('plaid_account_id', accounts.map((a) => a.account_id));
+    if (knownError) throw knownError;
+    const known = new Set((knownRows ?? []).map((r) => r.plaid_account_id as string));
+    const accepted = selectAccountsForLink(kind, accounts, known);
+    if (accepted.length === 0) {
+      // Nothing usable: do not keep a connection that stores nothing.
+      try {
+        await plaidClient.itemRemove({ access_token: accessToken });
+      } catch (removeError) {
+        console.error('Failed to remove empty Plaid item', removeError);
+      }
+      return res.status(400).json({
+        error: kind === 'card' ? 'No new credit card was found on that connection.' : 'No new accounts were found on that connection.',
+      });
+    }
+
     const { error: itemError } = await supabaseAdmin.from('plaid_items').insert({
       id: generateId(),
       user_id: user.id,
@@ -65,7 +88,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const today = toISODateString(new Date());
-    const accountRows = accounts.map((account) => ({
+    const accountRows = accepted.map((account) => ({
       id: generateId(),
       user_id: user.id,
       name: institutionName ? `${institutionName} ${account.name}` : account.name,

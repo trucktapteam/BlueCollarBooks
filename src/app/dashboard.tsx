@@ -443,6 +443,7 @@ export default function DashboardScreen() {
           </View>
 
           <ConnectBankButton />
+          <ConnectBankButton kind="card" />
           {!!bankActionError && <Text style={styles.bankConnectErrorText}>{bankActionError}</Text>}
         </View>
 
@@ -583,7 +584,7 @@ export default function DashboardScreen() {
 // Nothing here touches the browser while rendering, so there is no hydration
 // difference to worry about, and the Plaid script is never injected or removed
 // by this component mounting/unmounting (that used to embed Plaid twice).
-function ConnectBankButton() {
+function ConnectBankButton({ kind = 'bank' }: { kind?: 'bank' | 'card' }) {
   const session = useSession();
   const [isConnectingBank, setIsConnectingBank] = useState(false);
   const [bankConnectError, setBankConnectError] = useState('');
@@ -623,7 +624,7 @@ function ConnectBankButton() {
           Authorization: `Bearer ${accessToken}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ publicToken }),
+        body: JSON.stringify({ publicToken, kind }),
       });
       if (!response.ok) {
         const body = await response.json();
@@ -648,7 +649,8 @@ function ConnectBankButton() {
     try {
       const response = await fetch('/api/plaid-create-link-token', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${accessToken}` },
+        headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind }),
       });
       const body = await response.json();
       if (!response.ok || !body.linkToken) {
@@ -683,7 +685,7 @@ function ConnectBankButton() {
         onPress={startBankConnect}
         disabled={isConnectingBank}
       >
-        <Text style={styles.connectBankButtonText}>{isConnectingBank ? 'Connecting…' : 'Connect Bank'}</Text>
+        <Text style={styles.connectBankButtonText}>{isConnectingBank ? 'Connecting…' : kind === 'card' ? 'Add a credit card' : 'Connect Bank'}</Text>
       </Pressable>
       {!!bankConnectError && <Text style={styles.bankConnectErrorText}>{bankConnectError}</Text>}
     </>

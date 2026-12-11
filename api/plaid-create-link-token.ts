@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { CountryCode, DepositoryAccountSubtype, Products } from 'plaid';
+import { CountryCode, Products, type LinkTokenAccountFilters } from 'plaid';
+import { linkAccountFilters, parseLinkKind } from '../src/utils/plaidLinkPlan';
 import { plaidClient } from '../src/server/plaidAdmin';
 import { guard } from '../src/server/guard';
 import { RULES } from '../src/server/rateLimit';
@@ -19,6 +20,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!g.ok) return;
   const user = g.user;
 
+  const kind = parseLinkKind(req.body?.kind);
+
   try {
     const response = await plaidClient.linkTokenCreate({
       user: { client_user_id: user.id },
@@ -29,15 +32,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       country_codes: [CountryCode.Us],
       language: 'en',
       // Without this, Link shows every account type a bank hands back -
-      // credit cards, loans, mortgages, 401(k)s, IRAs - and this app's
-      // "Cash Available" figure would sum all of them as if they were cash.
-      // Restrict to checking/savings so what a customer connects is
-      // actually liquid cash.
-      account_filters: {
-        depository: {
-          account_subtypes: [DepositoryAccountSubtype.Checking, DepositoryAccountSubtype.Savings],
-        },
-      },
+      // loans, mortgages, 401(k)s, IRAs. Allow checking/savings and credit
+      // cards only. Cards become liability accounts in the books and are never
+      // counted as cash. kind 'card' (the "Add a credit card" flow) returns
+      // cards ONLY, so a second link to a bank that is already connected can
+      // never re-import Checking/Savings under new Plaid account ids.
+      account_filters: linkAccountFilters(kind) as LinkTokenAccountFilters,
     });
 
     return res.status(200).json({ linkToken: response.data.link_token });
