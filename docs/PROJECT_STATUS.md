@@ -14,7 +14,12 @@ Plain-language bookkeeping for small blue-collar businesses (trucking and simila
   * **Phase 3, screens (record a refund, refund history, undo): NOT STARTED.**
 * **Nothing is deployed.** Phase 1 has never been applied to production. **Production deployment is NOT approved.**
 * **Local database** (`bcb_local_test`): Phase 1 applied, every table empty, no test sessions. Any new test stage starts with `3-Reset-Database.bat`.
-* **Git:** about 14 documentation commits exist locally and are unpushed; the Phase 1 migration, rollback, tests, tools and docs are uncommitted local changes. The sandbox cannot push to GitHub. No commit, push or deployment may happen without the owner's explicit approval.
+* **Git (updated 2026-12-23):** all Phase 1 work is committed on the branch `feature/customer-refunds` in three commits (`6287c36` db migration, rollback and tests; `561868a` local test tooling and schema-only baseline; `29b8ec8` documentation), on top of the 14 earlier documentation commits. **The owner pushed `feature/customer-refunds` to GitHub at `29b8ec8`.** Local `main` is still at `8d35b16` and has NOT been pushed or merged; `origin/main` is still at `b1d1012`. Nothing may be merged into `main` or pushed to `main` without the owner's explicit approval (see "Deployment safeguards" below).
+* **Deployment safeguards (owner's manual review after the push; reported to the AI, not independently verified by it, because the BCB Vercel project could not be found through the AI's connector):**
+  * Vercel BCB project, Ignored Build Step changed from Automatic to **Only build production**, so a push to a non-production branch such as `feature/customer-refunds` does not build or preview-deploy.
+  * The Supabase BCB GitHub integration is **not connected**, and the Supabase Vercel integration is **not installed**, so nothing in the repository (including `db/migrations`) can be applied to the database automatically. Migrations remain manual and need the owner's explicit approval.
+  * Post-push Vercel inspection shows the **existing production deployment is still `b1d1012` from December 10.** The push caused no deployment.
+  * **These safeguards do not protect `main`.** A push or merge to `main` is the production branch and is expected to build and deploy to production. Keep it blocked until the owner approves a release.
 
 ## 3. Accepted milestones
 | Milestone | Evidence |
