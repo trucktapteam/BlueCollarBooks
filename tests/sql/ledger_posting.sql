@@ -7,7 +7,7 @@ declare
   a uuid := '00000000-0000-4000-8000-0000000000aa';
   b uuid := '00000000-0000-4000-8000-0000000000bb';
   chk uuid; card uuid; b_chk uuid; fuel uuid; unc uuid; obe uuid; inc uuid;
-  e1 uuid; e2 uuid; r uuid; n int; v bigint; v2 bigint;
+  e1 uuid; e2 uuid; r uuid; n int; v bigint; v2 bigint; msg text;
   results text[] := '{}'; failures text[] := '{}';
   t record;
 begin
@@ -38,7 +38,7 @@ begin
   select count(*) into n from accounts where user_id = a;
   perform seed_chart_of_accounts(a);
   select count(*) - n into v from accounts where user_id = a;
-  if v = 0 then results := results || 'PASS seeding is idempotent'::text; else failures := failures || 'FAIL seeding added duplicates'; end if;
+  if v = 0 then results := results || 'PASS seeding is idempotent'::text; else failures := failures || 'FAIL seeding added duplicates'::text; end if;
   select id into chk  from accounts where bank_account_id = 'bk-a1';
   select id into card from accounts where bank_account_id = 'bk-a2';
   select id into b_chk from accounts where bank_account_id = 'bk-b1';
@@ -48,9 +48,36 @@ begin
   select id into inc  from accounts where user_id = a and system_key = 'income';
   if (select type from accounts where id = chk) = 'asset' and (select type from accounts where id = card) = 'liability'
      and fuel is not null and exists (select 1 from accounts where user_id = a and name = 'Meals' and type = 'expense')
-     and (select count(*) from accounts where user_id = a and system_key is not null) = 9
-  then results := results || 'PASS seeding: bank->asset, credit card->liability, categories->expense accounts, 9 system accounts'::text;
-  else failures := failures || 'FAIL seeding shape'; end if;
+     and (select count(*) from accounts where user_id = a and system_key is not null) = 10
+  then results := results || 'PASS seeding: bank->asset, credit card->liability, categories->expense accounts, 10 system accounts (the nine original plus sales_refunds)'::text;
+  else failures := failures || ('FAIL seeding shape: Checking type=' || coalesce((select type from accounts where id = chk), 'none') || ' (expected asset), Visa type=' || coalesce((select type from accounts where id = card), 'none')
+         || ' (expected liability), Fuel account ' || case when fuel is not null then 'present' else 'MISSING' end || ', Meals expense account '
+         || case when exists (select 1 from accounts where user_id = a and name = 'Meals' and type = 'expense') then 'present' else 'MISSING' end
+         || ', system accounts=' || (select count(*) from accounts where user_id = a and system_key is not null) || ' (expected 10)'); end if;
+
+  -- Complete system-account structure. The expected rows below are written out by hand (key, name, type) and are NOT read from seed_chart_of_accounts.
+  -- sysdiff() reports missing, extra, renamed and incorrectly typed accounts; an empty result means an exact match. p_keys = null compares ALL system accounts.
+  execute $h$ create function pg_temp.sysdiff(p_user uuid, p_keys text[]) returns text language sql as $g$
+    with want(k, nm, ty) as (values
+      ('accounts_receivable', 'Accounts Receivable', 'asset'), ('equipment', 'Equipment', 'asset'),
+      ('owner_contributions', 'Owner Contributions', 'equity'), ('owner_draws', 'Owner Draws', 'equity'), ('opening_balance_equity', 'Opening Balance Equity', 'equity'),
+      ('income', 'Income', 'income'), ('interest_income', 'Interest Income', 'income'),
+      ('interest_expense', 'Interest Expense', 'expense'), ('uncategorized_expense', 'Uncategorized Expense', 'expense'),
+      ('sales_refunds', 'Sales Refunds & Adjustments', 'income')),
+    w as (select * from want where p_keys is null or k = any(p_keys)),
+    act as (select system_key as k, name as nm, type as ty from accounts where user_id = p_user and system_key is not null and (p_keys is null or system_key = any(p_keys)))
+    select concat_ws('; ',
+      (select 'MISSING: ' || string_agg(k, ', ' order by k) from w where k not in (select k from act)),
+      (select 'EXTRA: ' || string_agg(k || ' (' || nm || ' / ' || ty || ')', ', ' order by k) from act where k not in (select k from w)),
+      (select 'RENAMED OR MISTYPED: ' || string_agg(act.k || ' is "' || act.nm || '" / ' || act.ty || ', expected "' || w.nm || '" / ' || w.ty, ', ' order by act.k)
+         from act join w on w.k = act.k where act.nm is distinct from w.nm or act.ty is distinct from w.ty)) $g$ $h$;
+  msg := pg_temp.sysdiff(a, array['accounts_receivable','equipment','owner_contributions','owner_draws','opening_balance_equity','income','interest_income','interest_expense','uncategorized_expense']);
+  if msg = '' then results := results || 'PASS the nine original system accounts are unchanged (keys, names and types)'::text; else failures := failures || ('FAIL original system accounts: ' || msg); end if;
+  msg := pg_temp.sysdiff(a, array['sales_refunds']);
+  if msg = '' then results := results || 'PASS sales_refunds is an income account named Sales Refunds & Adjustments'::text; else failures := failures || ('FAIL sales_refunds account: ' || msg); end if;
+  msg := concat_ws(' | ', nullif('user A: ' || pg_temp.sysdiff(a, null), 'user A: '), nullif('user B: ' || pg_temp.sysdiff(b, null), 'user B: '));
+  if msg = '' and (select count(*) from accounts where user_id = a and system_key is not null) = 10 and (select count(*) from accounts where user_id = b and system_key is not null) = 10
+  then results := results || 'PASS each seeded user has exactly the 10 expected system accounts: no missing, extra, renamed or mistyped account'::text; else failures := failures || ('FAIL system account set: ' || msg); end if;
 
   execute 'create function pg_temp.bal(p uuid) returns bigint language sql as $f$ select balance_cents from account_balances where account_id = p $f$';
 
@@ -138,7 +165,7 @@ begin
   -- atomicity: a failing repost must not leave a dangling reversal
   select count(*) into n from journal_entries where user_id = a;
   reset role; update expenses set amount = 0 where id = 'exp1'; set local role authenticated;
-  begin perform pg_temp.repost_expense('exp1'); failures := failures || 'FAIL repost of zero-amount expense accepted';
+  begin perform pg_temp.repost_expense('exp1'); failures := failures || 'FAIL repost of zero-amount expense accepted'::text;
   exception when others then
     select count(*) into v from journal_entries where user_id = a;
     if sqlstate = '23514' and v = n and pg_temp.bal(fuel) = 70000 then results := results || 'PASS failed repost is atomic (no half-reversal left behind)'::text;
@@ -152,14 +179,14 @@ begin
   then results := results || 'PASS reverse_active_entry removes an expense''s effect'::text;
   else failures := failures || ('FAIL reverse_active_entry ' || pg_temp.bal(unc)); end if;
   if pg_temp.reverse_active_entry('expense', 'exp2') is null then results := results || 'PASS reversing a source with nothing active is a no-op'::text;
-  else failures := failures || 'FAIL second reverse not null'; end if;
-  begin perform pg_temp.reverse_journal_entry(r); failures := failures || 'FAIL reversed a reversal';
+  else failures := failures || 'FAIL second reverse not null'::text; end if;
+  begin perform pg_temp.reverse_journal_entry(r); failures := failures || 'FAIL reversed a reversal'::text;
   exception when others then if sqlstate = '23514' then results := results || 'PASS a reversal cannot be reversed'::text; else failures := failures || ('FAIL rev-of-rev ' || sqlstate); end if; end;
-  begin perform pg_temp.reverse_journal_entry(e1); failures := failures || 'FAIL double reversal';
+  begin perform pg_temp.reverse_journal_entry(e1); failures := failures || 'FAIL double reversal'::text;
   exception when others then if sqlstate = '23505' then results := results || 'PASS an already-reversed entry cannot be reversed again'::text; else failures := failures || ('FAIL double rev ' || sqlstate); end if; end;
   -- re-post after delete-reversal is allowed (replacement)
   perform pg_temp.post_expense('exp2', chk);
-  if pg_temp.bal(unc) = 1200 then results := results || 'PASS re-posting a reversed source is allowed'::text; else failures := failures || 'FAIL repost after reverse'; end if;
+  if pg_temp.bal(unc) = 1200 then results := results || 'PASS re-posting a reversed source is allowed'::text; else failures := failures || 'FAIL repost after reverse'::text; end if;
 
   -- ---- whole-ledger invariants (8, 9, 10) ----
   reset role;
@@ -171,13 +198,13 @@ begin
   into v, v2 from account_balances where user_id = a;
   if v = v2 then results := results || 'PASS inv 9/10: assets - liabilities = equity + (income - expenses)'::text; else failures := failures || ('FAIL inv 9 ' || v || '/' || v2); end if;
   select sum(balance_cents) into v from account_balances where user_id = a and type = 'income';
-  if coalesce(v,0) = 0 then results := results || 'PASS expenses/opening balances created no income'::text; else failures := failures || 'FAIL income appeared'; end if;
+  if coalesce(v,0) = 0 then results := results || 'PASS expenses/opening balances created no income'::text; else failures := failures || 'FAIL income appeared'::text; end if;
   select count(*) into n from account_balances where user_id = b and (debit_total <> 0 or credit_total <> 0);
-  if n = 0 then results := results || 'PASS user B ledger untouched'::text; else failures := failures || 'FAIL B ledger has activity'; end if;
+  if n = 0 then results := results || 'PASS user B ledger untouched'::text; else failures := failures || 'FAIL B ledger has activity'::text; end if;
   -- traceability: every expense entry points at a real expense row of the same user
   select count(*) into n from journal_entries j where j.user_id = a and j.source_type = 'expense'
      and not exists (select 1 from expenses x where x.id = j.source_id and x.user_id = j.user_id);
-  if n = 0 then results := results || 'PASS traceability: every expense entry resolves to its expense'::text; else failures := failures || 'FAIL orphan source ref'; end if;
+  if n = 0 then results := results || 'PASS traceability: every expense entry resolves to its expense'::text; else failures := failures || 'FAIL orphan source ref'::text; end if;
 
   -- ---- other users / roles ----
   perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated')::text, true);
@@ -195,17 +222,17 @@ begin
     end;
   end loop;
   select count(*) into n from journal_entries; select n + count(*) into n from journal_lines;
-  if n = 0 then results := results || 'PASS B sees none of A''s ledger'::text; else failures := failures || 'FAIL B sees A ledger rows'; end if;
+  if n = 0 then results := results || 'PASS B sees none of A''s ledger'::text; else failures := failures || 'FAIL B sees A ledger rows'::text; end if;
   reset role;
 
   perform set_config('request.jwt.claims', '{"role":"authenticated"}', true);   -- no subject = not signed in
   set local role authenticated;
-  begin perform pg_temp.post_expense('exp1', chk); failures := failures || 'FAIL unauthenticated post';
+  begin perform pg_temp.post_expense('exp1', chk); failures := failures || 'FAIL unauthenticated post'::text;
   exception when others then if sqlstate = '28000' then results := results || 'PASS function refuses when not signed in'::text; else failures := failures || ('FAIL no-auth ' || sqlstate); end if; end;
   reset role;
   perform set_config('request.jwt.claims', '{"role":"anon"}', true);
   set local role anon;
-  begin perform post_expense('exp1', chk); failures := failures || 'FAIL anon executed posting';
+  begin perform post_expense('exp1', chk); failures := failures || 'FAIL anon executed posting'::text;
   exception when insufficient_privilege then results := results || 'PASS anon cannot execute posting functions'::text; end;
   reset role;
 

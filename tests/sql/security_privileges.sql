@@ -4,7 +4,8 @@ declare
   r record; failures text[] := '{}'; n int := 0; s text;
   low text[] := array['post_expense(text,uuid)','repost_expense(text,uuid)','post_opening_balance(uuid,bigint,date)','reverse_journal_entry(uuid,text)','reverse_active_entry(text,text,text)','sync_invoice_posting(text)','ensure_chart_of_accounts()'];
   pub text[] := array['save_expense(jsonb,uuid)','delete_expense(text)','record_transfer(date,bigint,uuid,uuid,text)','void_transfer(uuid)','record_refund(date,bigint,uuid,text,text)','void_refund(uuid)',
-                      'resolve_bank_transaction(text,text,jsonb)','match_bank_transaction(text,text,text,text)','undo_bank_resolution(text)','confirm_transfer_pair(text,text,text)','set_opening_balance(uuid,bigint,date)','put_in_review(text)'];
+                      'resolve_bank_transaction(text,text,jsonb)','match_bank_transaction(text,text,text,text)','undo_bank_resolution(text)','confirm_transfer_pair(text,text,text)','set_opening_balance(uuid,bigint,date)','put_in_review(text)',
+                      'record_customer_refund(uuid,text,date,bigint,uuid,text)','void_customer_refund(uuid)'];
 begin
   -- 1. the seven low-level functions are not callable by signed-in or anonymous users
   foreach s in array low loop

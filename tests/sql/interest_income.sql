@@ -55,12 +55,12 @@ begin
 
   if (select count(*) from payments) = n_pay and (select count(*) from owner_transactions) = n_own and (select count(*) from invoices) = n_inv
      and (select count(*) from journal_entries) = n_je + 1
-  then results := results || 'PASS no invoice, customer payment, or owner row was created; exactly one journal entry'::text; else failures := failures || 'FAIL side effects'::text; end if;
+  then results := results || 'PASS no invoice, customer payment, or owner row was created; exactly one journal entry'::text; else failures := failures || ('FAIL side effects ' || (select count(*) from journal_entries) || '/' || n_je); end if;
 
   -- ---- dashboard ----
   select * into r from dashboard_summary('2026-06-30', '2026-06-01', '2026-06-30');
   if r.money_in_cents = 422 and r.money_out_cents = 0 and r.profit_cents = 422 and r.cash_available_cents = 10422
-  then results := results || 'PASS dashboard: money in 422, profit 422, cash 10422 (no double count)'::text; else failures := failures || ('FAIL dashboard ' || r.money_in_cents || '/' || r.profit_cents); end if;
+  then results := results || 'PASS dashboard: money in 422, profit 422, cash 10422 (no double count)'::text; else failures := failures || ('FAIL dashboard ' || r.money_in_cents || '/' || r.profit_cents || '/' || r.cash_available_cents); end if;
   select * into r from dashboard_summary('2026-07-31', '2026-07-01', '2026-07-31');
   if r.money_in_cents = 0 and r.profit_cents = 0 then results := results || 'PASS dashboard other month unaffected'::text; else failures := failures || 'FAIL dashboard other month'::text; end if;
 
@@ -113,17 +113,19 @@ begin
     exception when others then if sqlstate = t.code then results := results || ('PASS rejected: ' || t.label); else failures := failures || ('FAIL ' || t.label || ' -> ' || sqlstate || ' ' || sqlerrm); end if; end;
   end loop;
 
-  -- ---- a checking account may also earn interest ----
-  perform resolve_bank_transaction('ichk', 'interest', '{}');
-  if pg_temp.bal(chk) = 1050 and pg_temp.bal(ii) = 472 then results := results || 'PASS a checking account can record interest too'::text; else failures := failures || 'FAIL checking interest'::text; end if;
-
   -- ---- reconciliation: books 422 vs bank 422 ----
   select * into r from reconciliation_accounts where account_id = sav;
-  if r.unexplained_cents = 0 then results := results || 'PASS Savings reconciliation: $0 unexplained after recording interest'::text; else failures := failures || ('FAIL reconciliation ' || r.unexplained_cents); end if;
+  if r.unexplained_cents = 0 and r.books_balance_cents = 10422 and r.bank_balance_cents = 10622 then results := results || 'PASS Savings reconciliation: $0 unexplained after recording interest'::text; else failures := failures || ('FAIL reconciliation ' || coalesce(r::text, 'null')); end if;
   if not exists (select 1 from reconciliation_unlinked_items where account_id = sav and source_type = 'interest')
   then results := results || 'PASS the interest entry counts as linked to its bank transaction'::text; else failures := failures || 'FAIL unlinked interest'::text; end if;
+
+  -- ---- a checking account may also earn interest ----
+  perform resolve_bank_transaction('ichk', 'interest', '{}');
+  if pg_temp.bal(chk) = 1050 and pg_temp.bal(ii) = 472 then results := results || 'PASS a checking account can record interest too'::text; else failures := failures || ('FAIL checking interest ' || pg_temp.bal(chk) || '/' || pg_temp.bal(ii)); end if;
+
+  -- ---- bank feed + activity list (two linked interest rows now exist: Savings i1 and Checking ichk) ----
   if (select state from bank_feed where id = 'i1') = 'recorded' and (select match_kind from bank_feed where id = 'i1') = 'interest'
-     and (select count(*) from money_activity where kind = 'interest' and bank_linked and category = 'Interest Income') = 1
+     and (select count(*) from money_activity where kind = 'interest' and bank_linked and category = 'Interest Income') = 2
   then results := results || 'PASS bank feed + activity list show it as bank interest, linked'::text; else failures := failures || 'FAIL feed/activity'::text; end if;
 
   -- ---- undo ----
