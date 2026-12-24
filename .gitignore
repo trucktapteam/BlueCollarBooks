@@ -44,3 +44,6 @@ example
 
 # local data backups (contain customer/financial data)
 backups/
+
+# local test database tool output (synthetic data only)
+local-test-results/

@@ -1,0 +1,10 @@
+{
+  "name": "bcb-local-db-tools",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Local-only PostgreSQL test environment tools for Blue Collar Books. Never connects anywhere except this computer.",
+  "type": "module",
+  "dependencies": {
+    "pg": "^8.13.0"
+  }
+}
